@@ -1,5 +1,5 @@
 // ---- runtime: builds Figma layers from a payload; returns a summary ----
-async function ydlBuild(P) {
+async function w2fBuild(P) {
   const errors = [];
   let created = 0;
   const ALIGN = { L: 'LEFT', C: 'CENTER', R: 'RIGHT', J: 'JUSTIFIED' };
@@ -426,7 +426,7 @@ figma.ui.onmessage = async (m) => {
     if (job.type === 'import') {
       const P = job.payload;
       if (job.target !== undefined) P.target = job.target;
-      result = await ydlBuild(P);
+      result = await w2fBuild(P);
     } else if (job.type === 'script') {
       const fn = new Function('figma', 'return (async () => {\n' + job.code + '\n})();');
       const value = await fn(figma);

@@ -37,7 +37,7 @@ figma.ui.onmessage = async (m) => {
     if (job.type === 'import') {
       const P = job.payload;
       if (job.target !== undefined) P.target = job.target;
-      result = await ydlBuild(P);
+      result = await w2fBuild(P);
     } else if (job.type === 'script') {
       const fn = new Function('figma', 'return (async () => {\n' + job.code + '\n})();');
       const value = await fn(figma);

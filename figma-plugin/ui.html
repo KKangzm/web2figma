@@ -49,7 +49,7 @@
   }
   async function beat() {
     try {
-      await post('/status', Object.assign({ plugin: 'ydl-relay', ts: Date.now(), busy }, info));
+      await post('/status', Object.assign({ plugin: 'w2f-relay', ts: Date.now(), busy }, info));
       if (!online) log('已连接本机中转');
       online = true;
     } catch (e) { if (online) log('与本机中转断开'); online = false; }

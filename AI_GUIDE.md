@@ -38,9 +38,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\relay_client.ps1 scrip
 - **返回值：** 不要返回同时带 `id` 和 `type` 键的普通对象，会被当成图层，只保留 id/type/name/坐标。需要的话把键名换掉，比如 `nid`、`kind`。
 - **样式规范：** 拼新页面时，只复制和改写已有画板里的图层，不新增颜色、字号、圆角或阴影。示例见 `tools/build_asset_center.js`，资产中心就是用它基于「资源库」画板拼出来的。
 
-## 从游点灵网页导出新页面
+## 从网页导出新页面
 
-`tools` 里的 `extract.py`、`extract.js`、`build.py`、`stage_*.py` 是导出流程，原本运行在 Linux 沙箱里，依赖 Python、Playwright Chromium 和游点灵网页源文件。在 Windows 上使用要自己装好这些依赖；`stage_role.py` 里的素材路径 `MATERIALS` 还是原沙箱路径，要改成本机路径。只是在 Figma 里改图、拼页面的话，不需要这些工具。
+`tools` 里的 `extract.py`、`extract.js`、`build.py`、`stage_*.py` 是导出流程，原本运行在 Linux 沙箱里，依赖 Python、Playwright Chromium 和网页源文件。在 Windows 上使用要自己装好这些依赖；`stage_role.py` 里的素材目录 `MATERIALS` 默认是本机 `materials` 文件夹，也可以用环境变量 `W2F_MATERIALS` 指定。只是在 Figma 里改图、拼页面的话，不需要这些工具。
 
 流程分两步：先用 `python tools\extract.py <网址> <输出目录>` 渲染网页、提取图层树和图片；需要先操作页面时，用环境变量 `FX_STAGE` 指定一个 `stage_*.py`。再用 `python tools\build.py <输出目录> <生成目录> <画板名>` 生成 `payload.json`，它就是可以导入的页面文件。`<画板名>` 用网页的实际名称；生成后把 `payload.json` 复制到 `pages`，按同一个名称命名，比如 `pages\首页.json`。
 

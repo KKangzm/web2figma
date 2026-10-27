@@ -1,5 +1,5 @@
 // ---- runtime: builds Figma layers from a payload; returns a summary ----
-async function ydlBuild(P) {
+async function w2fBuild(P) {
   const errors = [];
   let created = 0;
   const ALIGN = { L: 'LEFT', C: 'CENTER', R: 'RIGHT', J: 'JUSTIFIED' };

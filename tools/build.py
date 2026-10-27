@@ -1,18 +1,30 @@
 """Turn extracted data.json + images into Figma plugin data (prune, flatten, auto layout, z-order).
 usage: python3 build.py <extract_out_dir> <plugin_dir> <frame_name> <target_node_id>
 """
-import json, os, sys, base64, copy
+import json, os, sys, base64, copy, re, hashlib
 
 SRC = sys.argv[1]
 DST = sys.argv[2]
 FRAME_NAME = sys.argv[3] if len(sys.argv) > 3 else '首页'
 TARGET = sys.argv[4] if len(sys.argv) > 4 else ''
-PLUGIN_ID = sys.argv[5] if len(sys.argv) > 5 else 'ydl-web-import-home-1920'
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.makedirs(DST, exist_ok=True)
 
+
+def plugin_slug(name, width):
+    """ASCII-safe plugin id derived from the page name: w2f-web-import-<slug>-<width>."""
+    s = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+    if not s:
+        s = hashlib.md5(name.encode('utf-8')).hexdigest()[:8]
+    return 'w2f-web-import-%s-%d' % (s, width)
+
+
+PLUGIN_ID = sys.argv[5] if len(sys.argv) > 5 else None  # default derived from the page below
+
 data = json.load(open(os.path.join(SRC, 'data.json'), encoding='utf-8'))
 PAGE_W, PAGE_H = data['page']['w'], data['page']['h']
+if not PLUGIN_ID:
+    PLUGIN_ID = plugin_slug(FRAME_NAME, PAGE_W)
 images = data.get('images', {})
 TOL = 0.75
 stats = {'al': 0, 'al_fail': 0, 'flatten': 0, 'pruned': 0}
@@ -34,7 +46,6 @@ def has_visuals(n):
 
 
 # ---------- 0. svg normalisation ----------
-import re
 
 
 def norm_svg(svg):
@@ -684,10 +695,10 @@ payload = {'version': 1, 'target': TARGET, 'frameName': FRAME_NAME, 'page': {'w'
 json.dump(payload, open(os.path.join(DST, 'payload.json'), 'w', encoding='utf-8'), ensure_ascii=False)
 runtime = open(os.path.join(HERE, 'plugin_runtime.js'), encoding='utf-8').read()
 code = ('const PAYLOAD = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n' + runtime
-        + '\n(async () => { const r = await ydlBuild(PAYLOAD); figma.closePlugin(r.message); })();\n')
+        + '\n(async () => { const r = await w2fBuild(PAYLOAD); figma.closePlugin(r.message); })();\n')
 open(os.path.join(DST, 'code.js'), 'w', encoding='utf-8').write(code)
 manifest = {
-    'name': '游点灵 · 网页导入（' + FRAME_NAME + '）',
+    'name': '网页导入 · ' + FRAME_NAME,
     'id': PLUGIN_ID,
     'api': '1.0.0',
     'main': 'code.js',

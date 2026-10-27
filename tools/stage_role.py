@@ -6,16 +6,33 @@ from PIL import Image
 
 # earlier generations in the rail: clean character renders from the project materials (user found the
 # cropped role-*.webp library thumbnails too ugly, 2026-10-27)
-MATERIALS = '/sessions/laughing-focused-allen/mnt/网页品牌ArtBible/游点灵_工程与资料/'
+# 素材根目录：优先读环境变量 W2F_MATERIALS，默认是本仓库同级的 materials 文件夹。
+# 原脚本写死的是 Linux 沙箱路径（/sessions/...），本机不存在，所以改成本机可配置路径。
+MATERIALS = os.environ.get('W2F_MATERIALS') or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'materials')
 ROLE_SOURCES = [
-    'output/clean-release/artbible-20260925-181442/游点灵_ArtBible/live-site/v2/asset-studio/assets/img/lib/char.png',
-    'output/clean-release/artbible-font-check-20261012-220111-085609/游点灵_ArtBible/live-site/mobile/assets/mascot-robot.webp',
+    'output/clean-release/artbible-20260925-181442/Web2Figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/char.png',
+    'output/clean-release/artbible-font-check-20261012-220111-085609/Web2Figma_ArtBible/live-site/mobile/assets/mascot-robot.webp',
     'output/example-image-refinement/generated/character-star-moon-mage.png',
     'output/example-image-refinement/generated/character-dawn-swordsman.png',
     'output/example-image-refinement/generated/character-forest-guardian.png',
     'output/example-image-refinement/generated/character-sky-mecha.png',
-    'output/clean-release/artbible-20260925-181442/游点灵_ArtBible/live-site/v2/asset-studio/assets/img/lib/avatar.png',
+    'output/clean-release/artbible-20260925-181442/Web2Figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/avatar.png',
 ]
+
+
+def role_images():
+    """Existing role renders only: a missing material must not abort the staging run."""
+    found = []
+    for rel in ROLE_SOURCES:
+        path = os.path.join(MATERIALS, rel)
+        if os.path.exists(path):
+            found.append(path)
+        else:
+            print('stage: 缺少素材，已跳过', rel, flush=True)
+    if not found:
+        print('stage: 素材目录为空，请把素材放到 ' + MATERIALS + ' 或设置 W2F_MATERIALS', flush=True)
+    return found
 
 
 def thumb_url(path, S=240):
@@ -70,7 +87,7 @@ async def stage(pg):
         if ok: break
         await pg.wait_for_timeout(1000)
     await pg.wait_for_timeout(2500)
-    n = await pg.evaluate(FILL_JS, [thumb_url(os.path.join(MATERIALS, p)) for p in ROLE_SOURCES])
+    n = await pg.evaluate(FILL_JS, [thumb_url(p) for p in role_images()])
     await pg.evaluate("""async () => {
       document.querySelectorAll('#a2dGalGrid img').forEach(i => { i.loading = 'eager'; });
       await Promise.race([Promise.all([...document.querySelectorAll('#a2dGalGrid img')].map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 6000))]);

@@ -1,6 +1,6 @@
 {
   "name": "Web2Figma",
-  "id": "ydl-local-relay",
+  "id": "w2f-local-relay",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",

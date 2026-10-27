@@ -9,7 +9,7 @@ open(os.path.join(out, 'code.js'), 'w', encoding='utf-8', newline='\n').write(co
 open(os.path.join(out, 'ui.html'), 'w', encoding='utf-8', newline='\n').write(open(os.path.join(src, 'ui.html'), encoding='utf-8').read())
 manifest = {
     'name': 'Web2Figma',
-    'id': 'ydl-local-relay',
+    'id': 'w2f-local-relay',
     'api': '1.0.0',
     'main': 'code.js',
     'ui': 'ui.html',
