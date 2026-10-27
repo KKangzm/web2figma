@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 14px 16px; font: 12px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color: #1d1e20; background: #fff; }
+  .row { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #c9c9c4; flex: none; }
+  .dot.on { background: #3fb950; }
+  .dot.busy { background: #7950d9; }
+  .sub { color: #6b6c70; margin: 4px 0 10px 16px; }
+  .bar { display: flex; justify-content: center; gap: 8px; margin: 0 0 10px; }
+  button { font: inherit; font-weight: 700; padding: 6px 12px; border-radius: 8px; border: 1px solid #dededa; background: #fff; color: #1d1e20; cursor: pointer; }
+  button:hover { border-color: #7950d9; }
+  button:disabled { opacity: .5; cursor: default; }
+  #log { border-top: 1px solid #ececea; padding-top: 8px; max-height: 96px; overflow: auto; color: #3a3b3e; }
+  #log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="row"><span class="dot" id="dot"></span><span id="state">正在连接本机中转…</span></div>
+<div class="sub" id="hint">可直接导入页面文件；要让 Claude 自动写入，先双击「start-relay.cmd」</div>
+<div class="bar"><button id="pick" type="button">导入页面文件…</button><input id="file" type="file" accept=".json,application/json" multiple hidden></div>
+<div id="log"></div>
+<script>
+  const BASE = 'http://localhost:38765';
+  let busy = false, online = false, info = {};
+  const queue = [];       // locally picked files, imported one after another
+  const $ = id => document.getElementById(id);
+  function show() {
+    $('dot').className = 'dot' + (busy ? ' busy' : online ? ' on' : '');
+    $('state').textContent = busy ? '正在执行任务…' : online ? '已连接，等待任务' : '未连接本机中转';
+    $('hint').textContent = online ? '保持本窗口打开，任务会自动写入当前文件；也可直接导入页面文件'
+      : '可直接导入页面文件；要让 Claude 自动写入，先双击「start-relay.cmd」';
+    $('pick').disabled = busy;
+  }
+  function log(text) {
+    const d = document.createElement('div');
+    d.textContent = new Date().toTimeString().slice(0, 8) + '  ' + text;
+    d.title = text;
+    $('log').prepend(d);
+    while ($('log').children.length > 30) $('log').lastChild.remove();
+  }
+  async function post(path, obj) {
+    // text/plain keeps this a simple request (no CORS preflight)
+    const r = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+  }
+  async function beat() {
+    try {
+      await post('/status', Object.assign({ plugin: 'ydl-relay', ts: Date.now(), busy }, info));
+      if (!online) log('已连接本机中转');
+      online = true;
+    } catch (e) { if (online) log('与本机中转断开'); online = false; }
+    show();
+  }
+  function run(job) {
+    busy = true; show();
+    log('开始：' + (job.title || job.id));
+    parent.postMessage({ pluginMessage: { type: 'job', job } }, '*');
+  }
+  async function poll() {
+    if (busy) return;
+    if (queue.length) { run(queue.shift()); return; }
+    if (!online) return;
+    try {
+      const r = await fetch(BASE + '/next', { cache: 'no-store' });
+      if (r.status !== 200) return;
+      run(await r.json());
+    } catch (e) { /* relay offline; beat() reports it */ }
+  }
+  // 「导入页面文件」: a page payload (payload.json) or a saved job file, no relay needed
+  $('pick').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    for (const f of [...$('file').files]) {
+      try {
+        const data = JSON.parse(await f.text());
+        const job = data.tree && data.images ? { type: 'import', payload: data, title: data.frameName || f.name } : data;
+        if (!job.type) throw new Error('不是页面文件');
+        job.id = 'local-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+        job.local = true;
+        queue.push(job);
+        log('已加入：' + (job.title || f.name));
+      } catch (e) { log('无法读取 ' + f.name + '：' + e.message); }
+    }
+    $('file').value = '';
+    poll();
+  };
+  window.onmessage = async (ev) => {
+    const m = ev.data && ev.data.pluginMessage;
+    if (!m) return;
+    if (m.type === 'info') { info = m.info || {}; beat(); }
+    if (m.type === 'result') {
+      if (!String(m.id).startsWith('local-')) {
+        try { await post('/result/' + m.id, m.result); } catch (e) { log('结果回传失败：' + e.message); }
+      }
+      log((m.result && m.result.ok ? '完成：' : '失败：') + ((m.result && m.result.message) || m.id));
+      busy = false; show(); beat(); poll();
+    }
+  };
+  setInterval(poll, 1000);
+  setInterval(beat, 3000);
+  beat();
+</script>
+</body>
+</html>
