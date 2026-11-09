@@ -123,11 +123,56 @@ python tools\w2f.py verify <项目目录> --url http://localhost:5173
 - **多尺寸。** 清单里声明了多个尺寸时，`library` 会在每个尺寸下采集展示页，只有外观随尺寸变化的组件才加 `viewport` 变体；`pages` 按每个页面声明的尺寸各采集一次。
 - **组件尺寸。** 网页拉伸或压扁了某个组件时（比如布局类改了它的宽高），Figma 实例按网页的实际尺寸还原。
 
+### 其他网页：提炼组件（`w2f.py site`）
+
+不是按规范写的网页，用 `site` 命令从页面结构里提炼组件，结果和 vibe coding 项目一样：组件库文件 + 页面文件，导入和原位更新都相同。
+
+```powershell
+python tools\w2f.py site analyze --url <网址> --name <英文名> [--page-name 首页] [--stage 预操作.py] [--width 1920] [--min-count 3]
+python tools\w2f.py site analyze --name <英文名> --reuse     # 用上次采集的数据重新分析，不访问网站
+python tools\w2f.py site build   --name <英文名>             # 按 candidates.json 生成 pages\<英文名>\组件库.json 和页面文件
+python tools\w2f.py site verify  --name <英文名>             # 导入后和采集时保存的网页截图对比
+```
+
+**确认环节必须有，并由你主导：**
+
+1. `analyze` 之后，看 `pages\<英文名>\candidates.html` 或 `candidates\*.png` 里每个候选组件的缩略图，判断它实际是什么。
+2. 给用户列一张表：编号、建议的英文名（PascalCase）、出现次数、是什么、属性和变体的重命名、建议保留还是不要。
+   - 只是空底板、杂乱拼凑的候选，建议不要。
+   - 设计变量里一眼能看出用途的颜色，也建议改名，比如 `text/default`、`primary`。
+3. 用户确认后，改 `candidates.json`：
+   - `candidates[].name`：组件名；
+   - `candidates[].include`：要不要；
+   - `variants[].name`：变体值；
+   - `slots[].name`：属性名，camelCase；
+   - `tokens.*[].name`：变量名。
+
+   不要改 `id` 和 `key`，`build` 靠它们对应分析结果。
+4. 再运行 `site build`。
+
+**几个要点：**
+
+- **不要反复采集：** 网站只在 `analyze` 时访问一次，有防爬限制的网站反复采集可能被拦截。需要重新分析就用 `--reuse`，已确认的名称会保留。
+- **预操作脚本：** `--stage` 指定一个含 `async def stage(pg)` 的脚本，在采集前操作网页，比如滚动触发懒加载、把图标字体转成图片。这种脚本是针对具体网站写的，放在 Web2Figma 文件夹外。
+- **提炼规则：**
+  - 结构相同、出现 `--min-count` 次以上的元素是候选；
+  - 一层包一层的只留有视觉样式的一层；
+  - 包含多个同类成员的是排版容器，排除；
+  - 九成以上长在别的候选里面的算部件；在外面也单独出现够多次的算嵌套组件，成为实例插槽；
+  - 组内不同的文字、图片、SVG 分别成为文字、图片、图标插槽；
+  - 有的成员缺少的直接子元素是可选部分，生成显示/隐藏开关；
+  - 稳定不同的样式成为变体，最多 4 个。
+- **限制：**
+  - 只采集一个尺寸的浅色页面；
+  - 伪元素上的背景图片和图标文字还原不了；
+  - CSS 用边框画的三角形会画成方块。
+
 ### 工具一览
 
 | 文件 | 作用 |
 | --- | --- |
-| `tools/w2f.py` | 入口：`library` / `pages` / `all` / `verify` |
+| `tools/w2f.py` | 入口：`library` / `pages` / `all` / `verify`，以及其他网页的 `site analyze` / `build` / `verify` |
+| `tools/infer_components.py` | 其他网页的组件提炼：候选组件、插槽、变体、嵌套、设计变量、确认用的对照页，以及按确认结果在图层树上补标记 |
 | `tools/w2f_check.py` | 约定检查 |
 | `tools/w2f_build.py` | 采集结果 → 组件库文件、页面文件：变量匹配、实例节点、覆盖和退回、指纹、报告 |
 | `tools/w2f_verify.py` | `verify` 的实现：Figma 导出、网页截图、分块对比、HTML 报告 |

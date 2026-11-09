@@ -220,9 +220,12 @@ def flatten(n, parent_flex=False):
         c['opacity'] = round(op, 4)
     # adopt the wrapper's css position (flow vs absolute) for parent layout purposes
     cc = dict(c.get('css') or {})
+    ncss = n.get('css') or {}
+    # in-flow either way: a relative/sticky child keeps its position and z-index (it decides the paint order)
+    keep_pos = ncss.get('position', 'static') in ('static', 'relative') and cc.get('position') in ('relative', 'sticky')
     for key in ('position', 'zIndex', 'flexGrow', 'margin', 'alignSelf'):
-        if key in (n.get('css') or {}):
-            cc[key] = n['css'][key]
+        if key in ncss and not (keep_pos and key in ('position', 'zIndex')):
+            cc[key] = ncss[key]
     if c['kind'] == 'frame' and n.get('css'):
         # keep the inner element's own layout props
         pass
@@ -239,6 +242,22 @@ def flatten(n, parent_flex=False):
 
 
 # ---------- 4. stacking order ----------
+def positioned_inside(n, depth=0):
+    """a positioned descendant (z-index auto) reached through plain, non-stacking boxes: in CSS it paints in the
+    parent's positioned layer, above earlier positioned siblings of this box"""
+    for c in kids(n):
+        css = c.get('css') or {}
+        if css.get('position', 'static') in ('absolute', 'fixed', 'relative', 'sticky'):
+            if str(css.get('zIndex', 'auto')) in ('auto', '0'):
+                return True
+            continue
+        if css.get('stacking') or depth >= 6:
+            continue
+        if positioned_inside(c, depth + 1):
+            return True
+    return False
+
+
 def zkey(c, idx, parent_flex):
     css = c.get('css') or {}
     pos = css.get('position', 'static')
@@ -248,6 +267,8 @@ def zkey(c, idx, parent_flex):
     except (TypeError, ValueError):
         zi = None
     positioned = pos in ('absolute', 'fixed', 'relative', 'sticky')
+    if not positioned and not css.get('stacking') and c['kind'] == 'frame' and not has_visuals(c) and positioned_inside(c):
+        return (2, 0, idx)  # e.g. a plain <li> around a relative link that must stay above an absolute highlight
     if positioned or css.get('stacking') or (zi is not None and parent_flex):
         if zi is not None and zi < 0:
             return (0, zi, idx)
@@ -424,6 +445,10 @@ def infer_layout(n):
         padding = {'t': pad_cs, 'r': pad_e, 'b': pad_ce, 'l': pad_s}
     else:
         padding = {'t': pad_s, 'r': pad_ce, 'b': pad_e, 'l': pad_cs}
+    # a child that sticks out of the box (e.g. a block image inside an inline link) needs a negative padding,
+    # which auto layout does not have: keep absolute positions instead of pulling the child inside
+    if any(v < -TOL for v in padding.values()):
+        return None
     for k in padding:
         padding[k] = round(max(0, padding[k]), 2)
     lay = {'mode': 'HORIZONTAL' if D == 'H' else 'VERTICAL', 'gap': gap, 'pad': padding,
@@ -464,6 +489,9 @@ def infer_layout(n):
     # a hugging axis cannot contain children that fill it (Figma rejects the circular sizing)
     fill_h = any((c.get('sizing') or {}).get('h') == 'FILL' for c in flow)
     fill_v = any((c.get('sizing') or {}).get('v') == 'FILL' for c in flow)
+    # with a child filling the main axis Figma drops the space-between spacing to 0: use the measured gap instead
+    if lay['primary'] == 'SPACE_BETWEEN' and (fill_h if D == 'H' else fill_v):
+        lay['primary'] = 'MIN'
     if (fill_h if D == 'H' else fill_v):
         lay['sizeMain'] = 'FIXED'
     if (fill_v if D == 'H' else fill_h):

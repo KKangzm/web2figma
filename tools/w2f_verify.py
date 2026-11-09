@@ -114,7 +114,8 @@ def compare(fig, web):
     return {'mean': round(float(full.mean()), 2), 'tiles': len(tiles), 'noticeable': len(bad), 'worst': worst}, web, heat
 
 
-def run(manifest, out_dir, base_url, timeout=900):
+def run(manifest, out_dir, base_url, timeout=900, references=None):
+    """references: {frame key: image path}; those frames are compared with a saved screenshot instead of the live site"""
     t0 = time.time()
     project = manifest['project']['name']
     exported = export_frames(project, timeout)
@@ -125,15 +126,20 @@ def run(manifest, out_dir, base_url, timeout=900):
         path = os.path.join(out_dir, safe(name) + '.json')
         if os.path.exists(path):
             page_reports[name] = json.load(open(path, encoding='utf-8')).get('report') or {}
-    frames, wanted = [], []
+    frames, wanted, webs = [], [], {}
     for i, f in enumerate(exported['frames']):
         name, vpn, theme = f['key'].split('|')
         if name not in pages or vpn not in manifest['viewports']:
             continue
         frames.append((i, f, name, vpn, theme))
-        wanted.append((f['key'], pages[name]['path'], manifest['viewports'][vpn], theme, f['h']))
-    print('截取网页 %d 张（同尺寸、同主题）…' % len(wanted), flush=True)
-    webs = asyncio.run(web_shots(base_url, manifest, wanted))
+        if references and f['key'] in references:
+            Image.MAX_IMAGE_PIXELS = None
+            webs[f['key']] = Image.open(references[f['key']]).convert('RGB').resize((int(round(f['w'])), int(round(f['h']))), Image.LANCZOS)
+        else:
+            wanted.append((f['key'], pages[name]['path'], manifest['viewports'][vpn], theme, f['h']))
+    if wanted:
+        print('截取网页 %d 张（同尺寸、同主题）…' % len(wanted), flush=True)
+        webs.update(asyncio.run(web_shots(base_url, manifest, wanted)))
     rep_dir = os.path.join(out_dir, 'report')
     os.makedirs(rep_dir, exist_ok=True)
     rows = []
@@ -152,7 +158,7 @@ def run(manifest, out_dir, base_url, timeout=900):
                      'overrides': [x for x in pr.get('overrides', []) if x.get('viewport') == vpn],
                      'fallbacks': [x for x in pr.get('fallbacks', []) if x.get('viewport') == vpn],
                      'pixels': stats, 'pass': ok, 'images': {k: stem + '-' + k + '.png' for k in ('figma', 'web', 'diff')}})
-    report = {'project': project, 'file': exported.get('file'), 'figmaPage': exported.get('page'), 'url': base_url,
+    report = {'project': project, 'file': exported.get('file'), 'figmaPage': exported.get('page'), 'url': base_url or '采集时保存的网页截图',
               'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'frames': rows,
               'method': {'tile': TILE, 'scale': SCALE, 'pixel': PIXEL_DIFF, 'solid': SOLID_AREA, 'broad': BROAD_MEAN}}
     json.dump(report, open(os.path.join(rep_dir, 'report.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

@@ -8,7 +8,7 @@
   t: 'C'        组件实例 {comp, v, texts, imgs, icons, nested, has}
   t: 'IC'       图标实例 {icon, col}
 """
-import hashlib, json, os, re, sys
+import copy, hashlib, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -453,8 +453,7 @@ class Library:
 
         def find(o):
             if o.get('spec'):
-                specs.append(o)
-                return
+                specs.append(o)  # inferred sites: a specimen may contain another specimen, so keep looking
             for c in o.get('ch', []):
                 find(c)
         find(out_tree)
@@ -463,6 +462,7 @@ class Library:
             key = sp['spec']
             name, _, v = key.partition('/')
             root = self.first_root(sp)
+            root = copy.deepcopy(root) if root is not None else None
             if root is None or root['w2f']['c'] != name or name not in self.comps:
                 self.warnings.append('样本里找不到组件：' + key)
                 continue
@@ -492,6 +492,8 @@ class Library:
         return components, cont
 
     def first_root(self, sp):
+        if sp.get('w2f'):  # inferred sites: the specimen is the component itself
+            return sp
         q = list(sp.get('ch', []))
         while q:
             n = q.pop(0)

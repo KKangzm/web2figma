@@ -2,6 +2,9 @@
 
 usage:
   python tools/w2f.py library|pages|all|verify <项目目录> --url http://localhost:5173 [--viewport desktop] [--page 首页] [--out <输出目录>]
+  python tools/w2f.py site analyze --url https://example.com --name example [--stage 预操作.py]   其他网页：提炼候选组件
+  python tools/w2f.py site build --name example                                                 按确认后的 candidates.json 生成文件
+  python tools/w2f.py site verify --name example                                                和采集时的网页截图对比
 
   library：采集组件库展示页，生成 <输出目录>/组件库.json（默认输出目录 pages/<项目名>）。
   生成后在 Figma 插件里「导入页面文件…」选这个文件，或用 tools/relay_client.ps1 import 发给插件。
@@ -241,6 +244,162 @@ def cmd_all(a):
     return cmd_pages(a)
 
 
+# ================================================================ other websites (M5)
+ROOT_VARS_JS = r"""
+() => {
+  const out = {};
+  const names = new Set();
+  const cs = getComputedStyle(document.documentElement);
+  for (let i = 0; i < cs.length; i++) if (cs[i].startsWith('--')) names.add(cs[i]);
+  for (const sh of document.styleSheets) {
+    let rules; try { rules = sh.cssRules; } catch (e) { continue; }  // cross-origin sheets are not readable
+    for (const r of rules || []) {
+      if (r.selectorText && /(^|,)\s*(:root|html)\s*(,|$)/.test(r.selectorText)) for (let i = 0; i < r.style.length; i++) if (r.style[i].startsWith('--')) names.add(r.style[i]);
+    }
+  }
+  const probe = document.createElement('div');
+  document.body.appendChild(probe);
+  for (const n of names) {
+    const raw = cs.getPropertyValue(n).trim();
+    let color = null;
+    if (raw && CSS.supports('color', raw)) { probe.style.color = raw; color = getComputedStyle(probe).color; }
+    out[n] = { raw: raw.slice(0, 160), color };
+  }
+  probe.remove();
+  return out;
+}
+"""
+
+
+async def stitched_reference(pg, data, path, chunk=2000):
+    """the whole page at 1x, shot in pieces: one full-page screenshot of a very tall page can drop text"""
+    import io
+    from PIL import Image
+    W, H = int(data['page']['w']), int(data['page']['h'])
+    out = Image.new('RGB', (W, H), 'white')
+    y = 0
+    while y < H:
+        h = min(chunk, H - y)
+        png = await pg.screenshot(clip={'x': 0, 'y': y, 'width': W, 'height': h}, full_page=True)
+        out.paste(Image.open(io.BytesIO(png)).convert('RGB').resize((W, h), Image.LANCZOS), (0, y))
+        y += h
+    out.save(path)
+
+
+def site_paths(a):
+    out = a.out or os.path.join(ROOT, 'pages', a.name)
+    return out, os.path.join(out, 'capture'), os.path.join(out, 'site.json')
+
+
+def cmd_site_analyze(a):
+    import infer_components as IC
+    from detect_stack import DOM_JS as STACK_JS
+    t0 = time.time()
+    out, cap, info_path = site_paths(a)
+    os.makedirs(cap, exist_ok=True)
+    stage = None
+    if a.stage:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('w2f_site_stage', a.stage)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        stage = mod.stage
+    extra = {}
+    if a.reuse:  # analyse the earlier capture again (other --min-count, newer rules) without visiting the site
+        info = json.load(open(info_path, encoding='utf-8'))
+        data = json.load(open(os.path.join(cap, 'data.json'), encoding='utf-8'))
+        r = IC.analyze(data, cap, out, min_count=a.min_count, root_vars=info.get('rootVars'), stack=info.get('stack'),
+                       page_name=info['pageName'], url=info['url'])
+        print_candidates(r, out, a.name)
+        return 0
+
+    async def after(pg, data):
+        data['w2f'] = {'colors': {'light': await pg.evaluate('() => window.__w2fColors()')}}
+        extra['vars'] = await pg.evaluate(ROOT_VARS_JS)
+        extra['stack'] = await pg.evaluate(STACK_JS)
+        await stitched_reference(pg, data, os.path.join(cap, 'reference_1x.png'))
+
+    print('采集网页 %s（%dpx）…' % (a.url, a.width), flush=True)
+    data = asyncio.run(capture(a.url, cap, a.width, a.height, stage=stage, after=after))
+    page_name = a.page_name or (data['page'].get('title') or '首页').split('|')[0].split(' - ')[0].strip()[:40] or '首页'
+    stack = {k: v for k, v in (extra.get('stack') or {}).items() if k != 'evidence'}
+    json.dump({'url': a.url, 'name': a.name, 'pageName': page_name, 'width': a.width, 'height': a.height, 'capture': cap,
+               'rootVars': extra.get('vars') or {}, 'stack': stack, 'evidence': (extra.get('stack') or {}).get('evidence', [])},
+              open(info_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    r = IC.analyze(data, cap, out, min_count=a.min_count, root_vars=extra.get('vars'), stack=stack, page_name=page_name, url=a.url)
+    print('技术栈：%s' % json.dumps(stack, ensure_ascii=False))
+    print_candidates(r, out, a.name)
+    print('用时 %.0f 秒' % (time.time() - t0))
+    return 0
+
+
+def print_candidates(r, out, name):
+    print('候选组件 %d 个：' % len(r['candidates']))
+    for c in r['candidates']:
+        print('  %s %-16s %4d 处  %-24s 变体 %d  插槽 %s' % (c['id'], c['name'], c['count'], c['selector'][:24], len(c['variants']),
+                                                        '、'.join('%s(%s%s)' % (s['name'], s['type'], ',可选' if s['optional'] else '') for s in c['slots']) or '无'))
+    t = r['tokens']
+    print('设计变量：颜色 %d，圆角 %d，阴影 %d，文字样式 %d' % (len(t['colors']), len(t['radius']), len(t['shadows']), len(t['typography'])))
+    print('请打开 %s 查看候选组件，修改 %s 里的 name / include（以及变体、插槽、设计变量的 name），然后运行：' % (
+        os.path.join(out, 'candidates.html'), os.path.join(out, 'candidates.json')))
+    print('  python tools\\w2f.py site build --name %s' % name)
+
+
+def cmd_site_build(a):
+    import copy
+    import infer_components as IC
+    out, cap, info_path = site_paths(a)
+    if not os.path.exists(info_path):
+        raise SystemExit('还没有分析过这个网站，先运行：python tools/w2f.py site analyze --url <网址> --name %s' % a.name)
+    info = json.load(open(info_path, encoding='utf-8'))
+    decided = json.load(open(os.path.join(out, 'candidates.json'), encoding='utf-8'))
+    decided['stack'] = decided.get('stack') or info.get('stack')
+    data = json.load(open(os.path.join(cap, 'data.json'), encoding='utf-8'))
+    manifest = IC.annotate(data, cap, decided, a.name, info['pageName'])
+    json.dump(manifest, open(os.path.join(out, 'site-manifest.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    vp = {'name': 'desktop', 'width': data['page']['w'], 'height': info.get('height', 1080)}
+    lib, stats, warnings = build_library(manifest, [(vp, copy.deepcopy(data), cap)], stack=info.get('stack'))
+    json.dump(lib, open(os.path.join(out, '组件库.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    for w in warnings:
+        print('! ' + w)
+    print('组件 %(components)d 个，变体 %(variants)d 个，组件属性 %(properties)d 个，图标 %(icons)d 个' % stats)
+    print('设计变量：颜色 %(colors)d，数值 %(floats)d，文字样式 %(textStyles)d，阴影样式 %(effectStyles)d' % stats['tokens'])
+    page = manifest['pages'][0]
+    payload, rep = build_page(manifest, [(vp, copy.deepcopy(data), cap)], lib, page)
+    path = os.path.join(out, safe_name(page['name']) + '.json')
+    json.dump(payload, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
+    for fr in rep['frames']:
+        print('[%s] 实例覆盖率 %.0f%%：实例 %d 个 %s' % (fr['viewport'], fr['coverage'] * 100, fr['instances'], json.dumps(fr['byComponent'], ensure_ascii=False)))
+        if fr['plain']:
+            print('  没用组件的样式元素 %d 个，比如：%s' % (len(fr['plain']), '；'.join(fr['plain'][:5])))
+    if rep['overrides']:
+        print('  覆盖项 %d 处，比如：%s' % (len(rep['overrides']), '；'.join('%s %s' % (x['component'], ','.join(x['override'])) for x in rep['overrides'][:5])))
+    for x in rep['fallbacks'][:10]:
+        print('  退回普通图层：%s（%s）' % (x['component'], x['reason']))
+    if len(rep['fallbacks']) > 10:
+        print('  …… 共 %d 处退回普通图层' % len(rep['fallbacks']))
+    print('已生成 %s 和 %s' % (os.path.join(out, '组件库.json'), path))
+    return 0
+
+
+def cmd_site_verify(a):
+    import w2f_verify
+    out, cap, info_path = site_paths(a)
+    manifest = json.load(open(os.path.join(out, 'site-manifest.json'), encoding='utf-8'))
+    page = manifest['pages'][0]['name']
+    ref = os.path.join(cap, 'reference_1x.png')
+    if not os.path.exists(ref):
+        ref = os.path.join(cap, 'reference.png')
+    r = w2f_verify.run(manifest, out, None, timeout=a.timeout, references={page + '|desktop|light': ref})
+    bad = [x for x in r['frames'] if not x['pass']]
+    for x in r['frames']:
+        cov = '%.0f%%' % (x['coverage'] * 100) if x['coverage'] is not None else '—'
+        print('%s %-28s 覆盖率 %-4s 明显差异块 %d/%d  整页平均差异 %.2f  退回 %d' % (
+            '✓' if x['pass'] else '!', '%s · %s · %s' % (x['page'], x['viewport'], x['theme']), cov,
+            x['pixels']['noticeable'], x['pixels']['tiles'], x['pixels']['mean'], len(x['fallbacks'])))
+    return 1 if bad else 0
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding='utf-8')
@@ -261,7 +420,23 @@ def main():
         if cmd == 'pages':
             p.add_argument('--page', action='append', help='只生成这个页面（可重复），默认清单里的所有页面')
         # --viewport: library 默认采集清单里的所有尺寸，pages 默认采集每个页面声明的所有尺寸
+    p = sub.add_parser('site', help='其他网页：提炼组件（analyze）、按确认结果生成文件（build）、对比（verify）')
+    p.add_argument('action', choices=['analyze', 'build', 'verify'])
+    p.add_argument('--name', required=True, help='项目英文名，用作 pages/<名称> 和 Figma 里的组件库名')
+    p.add_argument('--url', help='analyze：网址')
+    p.add_argument('--page-name', help='analyze：页面名称，默认取网页标题')
+    p.add_argument('--width', type=int, default=1920, help='analyze：采集宽度')
+    p.add_argument('--height', type=int, default=1080, help='analyze：视口高度（整页都会采集）')
+    p.add_argument('--stage', help='analyze：采集前先操作网页的脚本（含 async def stage(pg)），比如滚动加载、关弹窗')
+    p.add_argument('--min-count', type=int, default=3, help='analyze：至少出现几次才算候选组件')
+    p.add_argument('--reuse', action='store_true', help='analyze：用上次采集的数据重新分析，不访问网站')
+    p.add_argument('--out', help='输出目录，默认 pages/<名称>')
+    p.add_argument('--timeout', type=int, default=900, help='verify：等 Figma 导出的最长秒数')
     a = ap.parse_args()
+    if a.cmd == 'site':
+        if a.action == 'analyze' and not a.url and not a.reuse:
+            raise SystemExit('site analyze 需要 --url')
+        return {'analyze': cmd_site_analyze, 'build': cmd_site_build, 'verify': cmd_site_verify}[a.action](a)
     return {'library': cmd_library, 'pages': cmd_pages, 'all': cmd_all, 'verify': cmd_verify}[a.cmd](a)
 
 
