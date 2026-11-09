@@ -56,6 +56,13 @@ if ($Command -eq 'status') {
 
 if (!$File -or !(Test-Path -LiteralPath $File)) { throw "找不到文件：$File" }
 New-Item -ItemType Directory -Force -Path $queue | Out-Null
+# the plugin beats every 3 s; a stale beat usually means the Figma window is minimized or in the background,
+# where the browser throttles the plugin to about one step per minute and tasks become very slow
+$beat = ReadStatus
+if ($null -ne $beat -and $beat.ts) {
+  $age = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$beat.ts) / 1000
+  if ($age -gt 15) { [Console]::Error.WriteLine("warning: Figma plugin last beat $([int]$age)s ago. Keep the Figma window in front (not minimized), otherwise tasks run very slowly.") }
+}
 New-Item -ItemType Directory -Force -Path $results | Out-Null
 $id = (Get-Date -Format 'yyyyMMdd-HHmmss-') + ([guid]::NewGuid().ToString('N').Substring(0, 6))
 $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $File).Path, $utf8)
@@ -84,5 +91,5 @@ while (((Get-Date) - $t0).TotalSeconds -lt $Timeout) {
   Start-Sleep -Seconds 1
 }
 if (Test-Path -LiteralPath (Join-Path $queue ($id + '.json'))) { Write-Output '{"ok":false,"message":"timeout: still queued, Figma plugin not polling"}' }
-else { Write-Output '{"ok":false,"message":"timeout: picked up but no result yet"}' }
+else { Write-Output '{"ok":false,"message":"timeout: picked up but no result yet (still running in Figma; a minimized or background Figma window makes tasks very slow, the result will still appear in results/)"}' }
 exit 1

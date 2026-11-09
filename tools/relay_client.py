@@ -53,7 +53,8 @@ def wait(base, jid, timeout=300):
                 pass
         time.sleep(1)
     queued = os.path.exists(os.path.join(paths(base)['queue'], jid + '.json'))
-    return {'ok': False, 'message': 'timeout (%s)' % ('still queued: plugin not polling' if queued else 'picked up, no result yet')}
+    return {'ok': False, 'message': 'timeout (%s)' % ('still queued: plugin not polling' if queued else
+            'picked up, no result yet: still running in Figma; a minimized or background Figma window makes tasks very slow')}
 
 
 if __name__ == '__main__':

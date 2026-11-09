@@ -73,17 +73,22 @@
   // 「导入页面文件」: a page payload (payload.json) or a saved job file, no relay needed
   $('pick').onclick = () => $('file').click();
   $('file').onchange = async () => {
+    const picked = [];
     for (const f of [...$('file').files]) {
       try {
         const data = JSON.parse(await f.text());
-        const job = data.tree && data.images ? { type: 'import', payload: data, title: data.frameName || f.name } : data;
+        // page payload (v1), W2F component library / page file (v2), or a saved job file
+        const isPayload = (data.tree && data.images) || data.kind === 'library' || data.kind === 'page';
+        const job = isPayload ? { type: 'import', payload: data, title: data.frameName || f.name } : data;
         if (!job.type) throw new Error('不是页面文件');
         job.id = 'local-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
         job.local = true;
-        queue.push(job);
-        log('已加入：' + (job.title || f.name));
+        picked.push(job);
       } catch (e) { log('无法读取 ' + f.name + '：' + e.message); }
     }
+    // a component library goes first: pages use its components
+    picked.sort((a, b) => ((b.payload && b.payload.kind === 'library') ? 1 : 0) - ((a.payload && a.payload.kind === 'library') ? 1 : 0));
+    for (const job of picked) { queue.push(job); log('已加入：' + job.title); }
     $('file').value = '';
     poll();
   };

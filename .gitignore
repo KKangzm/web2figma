@@ -4,12 +4,26 @@ running/
 results/
 status.json
 
+# 生成的文件：页面文件、组件库文件、验证报告（随时可以重新生成，不随仓库分发）
+pages/*
+!pages/.gitkeep
+
 # Python 字节码
 __pycache__/
 *.pyc
 
 # 本机素材目录（stage_role.py 的默认素材根目录，体积大且不随仓库分发）
 materials/
+
+# 本地示例项目（验证 W2F 流程用，不随仓库分发）
+examples/
+
+# W2F 设计与实现记录（只留在本地）
+docs/组件库方案.md
+
+# Node 依赖和构建产物
+node_modules/
+dist/
 
 # 系统杂项
 Thumbs.db

@@ -1,14 +1,10 @@
 """Turn extracted data.json + images into Figma plugin data (prune, flatten, auto layout, z-order).
 usage: python3 build.py <extract_out_dir> <plugin_dir> <frame_name> <target_node_id>
+As a module: reset(data); out_tree = transform(data['tree']) (used by w2f_build.py).
 """
 import json, os, sys, base64, copy, re, hashlib
 
-SRC = sys.argv[1]
-DST = sys.argv[2]
-FRAME_NAME = sys.argv[3] if len(sys.argv) > 3 else '首页'
-TARGET = sys.argv[4] if len(sys.argv) > 4 else ''
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.makedirs(DST, exist_ok=True)
 
 
 def plugin_slug(name, width):
@@ -19,15 +15,24 @@ def plugin_slug(name, width):
     return 'w2f-web-import-%s-%d' % (s, width)
 
 
-PLUGIN_ID = sys.argv[5] if len(sys.argv) > 5 else None  # default derived from the page below
-
-data = json.load(open(os.path.join(SRC, 'data.json'), encoding='utf-8'))
-PAGE_W, PAGE_H = data['page']['w'], data['page']['h']
-if not PLUGIN_ID:
-    PLUGIN_ID = plugin_slug(FRAME_NAME, PAGE_W)
-images = data.get('images', {})
 TOL = 0.75
+images = {}
+PAGE_W = PAGE_H = 0
 stats = {'al': 0, 'al_fail': 0, 'flatten': 0, 'pruned': 0}
+KEEP_IDS = False  # w2f_build sets this to keep extractor node ids ('i') in the output
+
+
+def reset(data, keep_ids=False, keep_fonts=False):
+    """Prepare module state for one data.json (images, page size, counters, font table).
+    keep_fonts: several captures go into one file (one per viewport), so they share one font table."""
+    global images, PAGE_W, PAGE_H, KEEP_IDS
+    images = data.get('images', {})
+    PAGE_W, PAGE_H = data['page']['w'], data['page']['h']
+    KEEP_IDS = keep_ids
+    stats.update({'al': 0, 'al_fail': 0, 'flatten': 0, 'pruned': 0})
+    if not keep_fonts:
+        fonts.clear()
+        font_idx.clear()
 
 
 def kids(n):
@@ -154,6 +159,8 @@ def prune(n, root=False):
     n['children'] = out
     if root:
         return n
+    if n.get('w2f') or n.get('w2fSpec'):
+        return n
     k = n['kind']
     if k == 'frame':
         if outside(n) and not out:
@@ -186,6 +193,8 @@ def flatten(n, parent_flex=False):
     n['children'] = [flatten(c, is_flex) for c in kids(n)]
     k = n['kind']
     if k != 'frame' or n.get('id') == 0:
+        return n
+    if n.get('w2f') or n.get('w2fSpec'):
         return n
     ch = n['children']
     if len(ch) != 1 or has_visuals(n) or n.get('rot') or n.get('pseudo'):
@@ -222,6 +231,9 @@ def flatten(n, parent_flex=False):
         c['name'] = n['name'] if c['kind'] == 'frame' else c['name']
     if c['kind'] == 'svg' and n.get('icon') and not str(c.get('name', '')).startswith('icon/'):
         c['name'] = 'icon/' + n['icon']
+    for key in ('w2fSlot', 'w2fIcon'):
+        if n.get(key) and not c.get(key):
+            c[key] = n[key]
     stats['flatten'] += 1
     return c
 
@@ -365,7 +377,8 @@ def infer_layout(n):
         for c in flow:
             s, z = cstart(c), csize(c)
             if al == 'STRETCH':
-                if near(s, cs0) and near(z, ic) and c['kind'] in ('frame', 'image', 'svg'):
+                # multi-line text spanning the column fills it too (re-wraps when an instance is resized)
+                if near(s, cs0) and near(z, ic) and (c['kind'] in ('frame', 'image', 'svg') or (c['kind'] == 'text' and not c.get('single'))):
                     st.add(id(c)); continue
                 if near(s, cs0):
                     continue
@@ -420,7 +433,10 @@ def infer_layout(n):
         sh, sv = 'FIXED', 'FIXED'
         cl = c.get('layout')
         if c['kind'] == 'text':
-            if c.get('single'):
+            # a one-line truncating text that is exactly as wide as its content hugs it (a longer
+            # text set through a component property then grows instead of wrapping in a fixed box)
+            hugging = c.get('maxLines') == 1 and abs(c['w'] - (c.get('rect') or {}).get('w', -99)) < 1.0
+            if c.get('single') or hugging:
                 sh, sv = 'HUG', 'HUG'
             else:
                 sh, sv = 'FIXED', 'HUG'
@@ -574,6 +590,11 @@ def font_ref(fams):
 def emit(n, parent_layout=False):
     k = n['kind']
     o = {'n': n.get('name') or '', 'x': n['x'], 'y': n['y'], 'w': max(0.01, n['w']), 'h': max(0.01, n['h'])}
+    if KEEP_IDS:
+        o['i'] = n['id']
+    for src_key, dst_key in (('w2f', 'w2f'), ('w2fSlot', 'slot'), ('w2fIcon', 'icon'), ('w2fSpec', 'spec')):
+        if n.get(src_key):
+            o[dst_key] = n[src_key]
     if n.get('opacity') is not None and n['opacity'] < 1:
         o['o'] = n['opacity']
     if n.get('rot'):
@@ -663,49 +684,70 @@ def name_icons(n, label=None):
         name_icons(c, label)
 
 
-tree = data['tree']
-tree = apply_images(tree)
-tree = prune(tree, root=True)
-tree = flatten(tree)
-name_icons(tree)
-layout_pass(tree)
-order_pass(tree)
-out_tree = emit(tree)
-out_tree['n'] = FRAME_NAME
-out_tree['c'] = 1
+def transform(tree):
+    """data.json tree -> plugin tree (images, prune, flatten, icon names, auto layout, z-order, emit)."""
+    tree = apply_images(tree)
+    tree = prune(tree, root=True)
+    tree = flatten(tree)
+    name_icons(tree)
+    layout_pass(tree)
+    order_pass(tree)
+    return emit(tree)
 
-used = set()
-def collect(o):
+
+def used_images(o, used=None):
+    used = set() if used is None else used
     if o.get('t') == 'I':
         used.add(o['img'])
     for f in o.get('f', []) or []:
         if f.get('type') == 'IMAGE':
             used.add(f['ref'])
     for c in o.get('ch', []):
-        collect(c)
-collect(out_tree)
-img_payload = {}
-for iid in sorted(used):
-    res = images[iid]
-    raw = open(os.path.join(SRC, 'images', res['file']), 'rb').read()
-    img_payload[iid] = base64.b64encode(raw).decode()
+        used_images(c, used)
+    return used
 
-payload = {'version': 1, 'target': TARGET, 'frameName': FRAME_NAME, 'page': {'w': PAGE_W, 'h': PAGE_H, 'url': data['page']['url']},
-           'fonts': fonts, 'tree': out_tree, 'images': img_payload}
-json.dump(payload, open(os.path.join(DST, 'payload.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-runtime = open(os.path.join(HERE, 'plugin_runtime.js'), encoding='utf-8').read()
-code = ('const PAYLOAD = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n' + runtime
-        + '\n(async () => { const r = await w2fBuild(PAYLOAD); figma.closePlugin(r.message); })();\n')
-open(os.path.join(DST, 'code.js'), 'w', encoding='utf-8').write(code)
-manifest = {
-    'name': '网页导入 · ' + FRAME_NAME,
-    'id': PLUGIN_ID,
-    'api': '1.0.0',
-    'main': 'code.js',
-    'editorType': ['figma'],
-    'documentAccess': 'dynamic-page',
-    'networkAccess': {'allowedDomains': ['none']},
-}
-json.dump(manifest, open(os.path.join(DST, 'manifest.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-print('stats', stats, 'nodes', count(out_tree, {}), 'images', len(img_payload),
-      'code.js %.1f MB' % (os.path.getsize(os.path.join(DST, 'code.js')) / 1e6))
+
+def image_payload(used, src):
+    out = {}
+    for iid in sorted(used):
+        res = images[iid]
+        out[iid] = base64.b64encode(open(os.path.join(src, 'images', res['file']), 'rb').read()).decode()
+    return out
+
+
+def main():
+    SRC, DST = sys.argv[1], sys.argv[2]
+    FRAME_NAME = sys.argv[3] if len(sys.argv) > 3 else '首页'
+    TARGET = sys.argv[4] if len(sys.argv) > 4 else ''
+    os.makedirs(DST, exist_ok=True)
+    data = json.load(open(os.path.join(SRC, 'data.json'), encoding='utf-8'))
+    reset(data)
+    PAGE_W = data['page']['w']
+    PLUGIN_ID = sys.argv[5] if len(sys.argv) > 5 else plugin_slug(FRAME_NAME, PAGE_W)
+    out_tree = transform(data['tree'])
+    out_tree['n'] = FRAME_NAME
+    out_tree['c'] = 1
+    img_payload = image_payload(used_images(out_tree), SRC)
+    payload = {'version': 1, 'target': TARGET, 'frameName': FRAME_NAME, 'page': {'w': PAGE_W, 'h': data['page']['h'], 'url': data['page']['url']},
+               'fonts': fonts, 'tree': out_tree, 'images': img_payload}
+    json.dump(payload, open(os.path.join(DST, 'payload.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    runtime = open(os.path.join(HERE, 'plugin_runtime.js'), encoding='utf-8').read()
+    code = ('const PAYLOAD = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n' + runtime
+            + '\n(async () => { const r = await w2fBuild(PAYLOAD); figma.closePlugin(r.message); })();\n')
+    open(os.path.join(DST, 'code.js'), 'w', encoding='utf-8').write(code)
+    manifest = {
+        'name': '网页导入 · ' + FRAME_NAME,
+        'id': PLUGIN_ID,
+        'api': '1.0.0',
+        'main': 'code.js',
+        'editorType': ['figma'],
+        'documentAccess': 'dynamic-page',
+        'networkAccess': {'allowedDomains': ['none']},
+    }
+    json.dump(manifest, open(os.path.join(DST, 'manifest.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+    print('stats', stats, 'nodes', count(out_tree, {}), 'images', len(img_payload),
+          'code.js %.1f MB' % (os.path.getsize(os.path.join(DST, 'code.js')) / 1e6))
+
+
+if __name__ == '__main__':
+    main()

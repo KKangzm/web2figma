@@ -1,0 +1,139 @@
+{
+  "w2f": 1,
+  "version": "0.1.0",
+  "project": {
+    "name": "my-app",
+    "stack": {
+      "framework": "next",
+      "styling": "tailwind-v4",
+      "uiLibrary": "shadcn",
+      "icons": "lucide"
+    }
+  },
+  "viewports": {
+    "desktop": { "width": 1440, "height": 900 },
+    "mobile": { "width": 390, "height": 844, "mobile": true }
+  },
+  "themes": {
+    "default": "light",
+    "dark": { "method": "class", "selector": "html", "value": "dark" }
+  },
+  "fonts": ["Inter", "PingFang SC"],
+  "icons": { "library": "lucide" },
+  "tokens": {
+    "color": {
+      "primary": { "css": "--color-primary" },
+      "primary/foreground": { "css": "--color-primary-foreground" },
+      "bg/page": { "css": "--color-bg-page" },
+      "bg/surface": { "css": "--color-bg-surface" },
+      "text/default": { "css": "--color-text-default" },
+      "text/muted": { "css": "--color-text-muted" },
+      "border/default": { "css": "--color-border-default" },
+      "danger": { "css": "--color-danger" }
+    },
+    "radius": {
+      "sm": { "css": "--radius-sm" },
+      "md": { "css": "--radius-md" },
+      "full": { "css": "--radius-full" }
+    },
+    "spacing": {
+      "1": { "css": "--spacing-1" },
+      "2": { "css": "--spacing-2" },
+      "3": { "css": "--spacing-3" },
+      "4": { "css": "--spacing-4" },
+      "6": { "css": "--spacing-6" }
+    },
+    "shadow": {
+      "card": { "css": "--shadow-card" }
+    },
+    "typography": {
+      "title": { "fontFamily": "--font-sans", "fontSize": "--text-title-size", "fontWeight": "--text-title-weight", "lineHeight": "--text-title-line" },
+      "body": { "fontFamily": "--font-sans", "fontSize": "--text-body-size", "fontWeight": "--text-body-weight", "lineHeight": "--text-body-line" },
+      "caption": { "fontFamily": "--font-sans", "fontSize": "--text-caption-size", "fontWeight": "--text-caption-weight", "lineHeight": "--text-caption-line" }
+    }
+  },
+  "library": { "path": "/w2f/library" },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "component",
+      "group": "Actions",
+      "description": "触发操作的按钮",
+      "axes": {
+        "variant": ["primary", "outline", "ghost"],
+        "size": ["sm", "md"],
+        "state": ["default", "hover", "disabled", "loading"]
+      },
+      "pseudo": ["hover"],
+      "specimens": "all",
+      "slots": {
+        "label": { "type": "text", "default": "Button" },
+        "icon": { "type": "icon", "optional": true, "default": "plus" }
+      }
+    },
+    {
+      "name": "Input",
+      "kind": "component",
+      "group": "Forms",
+      "description": "单行文本输入框",
+      "axes": {
+        "size": ["md"],
+        "state": ["default", "focus-visible", "error", "disabled"]
+      },
+      "pseudo": ["focus-visible"],
+      "specimens": "all",
+      "slots": {
+        "value": { "type": "text", "default": "请输入内容" },
+        "icon": { "type": "icon", "optional": true, "default": "search" }
+      }
+    },
+    {
+      "name": "Badge",
+      "kind": "component",
+      "group": "Data Display",
+      "description": "状态或分类标签",
+      "axes": { "variant": ["default", "success", "warning"] },
+      "specimens": "all",
+      "slots": {
+        "label": { "type": "text", "default": "Badge" }
+      }
+    },
+    {
+      "name": "Avatar",
+      "kind": "component",
+      "group": "Data Display",
+      "description": "头像或应用图标",
+      "axes": { "size": ["sm", "md"] },
+      "specimens": "all",
+      "slots": {
+        "image": { "type": "image" }
+      }
+    },
+    {
+      "name": "ToolCard",
+      "kind": "component",
+      "group": "Data Display",
+      "description": "工具列表里的一张卡片",
+      "slots": {
+        "avatar": { "type": "instance", "component": "Avatar" },
+        "name": { "type": "text", "default": "Tool name" },
+        "description": { "type": "text", "default": "一句话介绍这个工具" },
+        "badge": { "type": "instance", "component": "Badge", "optional": true }
+      },
+      "uses": ["Avatar", "Badge"]
+    },
+    {
+      "name": "Card",
+      "kind": "container",
+      "group": "Layout",
+      "description": "通用卡片容器，里面可以放任意内容",
+      "axes": { "variant": ["elevated", "outline"] },
+      "specimens": "all"
+    }
+  ],
+  "pages": [
+    { "name": "首页", "path": "/", "viewports": ["desktop", "mobile"], "themes": ["light", "dark"] },
+    { "name": "设置", "path": "/settings", "viewports": ["desktop"] },
+    { "name": "设置 · 弹窗打开", "path": "/settings?w2f-state=dialog-open", "viewports": ["desktop"] }
+  ]
+}

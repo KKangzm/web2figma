@@ -1,19 +1,14 @@
 """Render the homepage, freeze it, extract the layer tree and rasterize image jobs.
 usage: python3 extract.py <url> <outdir> [width] [height]
+       optional page staging before the freeze: env FX_STAGE=<stage_*.py with async stage(pg)>
+As a module: await capture(url, out, width, height, stage=..., after=...) (used by w2f.py).
 """
-import asyncio, json, os, sys, base64, io, time
+import asyncio, json, os, sys, base64, io, time, shutil
 from playwright.async_api import async_playwright
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-URL = sys.argv[1]
-OUT = sys.argv[2]
-W = int(sys.argv[3]) if len(sys.argv) > 3 else 1920
-VH = int(sys.argv[4]) if len(sys.argv) > 4 else 1080
 DSF = 2
-import shutil
-shutil.rmtree(os.path.join(OUT, 'images'), ignore_errors=True)
-os.makedirs(os.path.join(OUT, 'images'), exist_ok=True)
 
 FREEZE_CSS = """
 *, *::before, *::after { transition: none !important; caret-color: transparent !important; }
@@ -118,7 +113,7 @@ async ([src, w, h, fit, pos]) => {
 """
 
 
-def save_image(png_bytes, name, trim=False):
+def save_image(png_bytes, name, OUT, trim=False):
     im = Image.open(io.BytesIO(png_bytes)).convert('RGBA')
     off = (0, 0)
     if trim:
@@ -150,24 +145,28 @@ def save_image(png_bytes, name, trim=False):
     return {'file': os.path.basename(path), 'pw': im.width, 'ph': im.height, 'off': off}
 
 
-async def main():
+async def capture(URL, OUT, W=1920, VH=1080, stage=None, after=None, init_scripts=(), context_opts=None):
+    """Render URL, freeze it, extract the layer tree and rasterize image jobs into OUT (data.json + images/).
+    stage(pg): async, runs after load and before the freeze (open states, fill demo content).
+    after(pg, data): async, runs after all image jobs with the page still frozen; may add keys to data.
+    """
     t0 = time.time()
+    shutil.rmtree(os.path.join(OUT, 'images'), ignore_errors=True)
+    os.makedirs(os.path.join(OUT, 'images'), exist_ok=True)
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        ctx = await b.new_context(viewport={'width': W, 'height': VH}, device_scale_factor=DSF)
+        ctx = await b.new_context(viewport={'width': W, 'height': VH}, device_scale_factor=DSF, **(context_opts or {}))
         await ctx.add_init_script(INIT_JS)
+        for s in init_scripts:
+            await ctx.add_init_script(s)
         pg = await ctx.new_page()
         logs = []
         pg.on('pageerror', lambda e: logs.append('pageerror ' + str(e)))
         await pg.goto(URL, wait_until='networkidle')
         await pg.wait_for_timeout(2500)
-        stage_file = os.environ.get('FX_STAGE')
-        if stage_file:
+        if stage:
             # optional page staging (fill demo content, open states) before freezing
-            import importlib.util
-            spec = importlib.util.spec_from_file_location('fx_stage', stage_file)
-            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-            await mod.stage(pg)
+            await stage(pg)
         await pg.evaluate("""async () => {
           document.querySelectorAll('img[loading="lazy"]').forEach(i => { i.loading = 'eager'; });
           await Promise.all([...document.images].filter(i => i.src).map(i => i.decode().catch(() => {})));
@@ -229,7 +228,7 @@ async def main():
                 shot = await pg.screenshot(clip={'x': rect['x'], 'y': rect['y'], 'width': rect['w'], 'height': rect['h']},
                                            full_page=True, omit_background=True)
                 await pg.evaluate('() => window.__fxRestore()')
-                res = save_image(shot, job['id'], trim=bool(job.get('trim')))
+                res = save_image(shot, job['id'], OUT, trim=bool(job.get('trim')))
                 if res:
                     res['rect'] = rect
                     results[job['id']] = res
@@ -243,8 +242,27 @@ async def main():
         data['logs'] = logs
         # verify page unchanged after jobs
         await pg.screenshot(path=os.path.join(OUT, 'reference_after.png'), full_page=True)
+        if after:
+            await after(pg, data)
         json.dump(data, open(os.path.join(OUT, 'data.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         print('done in %.1fs' % (time.time() - t0), 'warnings:', data['warnings'][:30], logs[:5], flush=True)
         await b.close()
+    return data
 
-asyncio.run(main())
+
+def main():
+    url, out = sys.argv[1], sys.argv[2]
+    w = int(sys.argv[3]) if len(sys.argv) > 3 else 1920
+    vh = int(sys.argv[4]) if len(sys.argv) > 4 else 1080
+    stage = None
+    stage_file = os.environ.get('FX_STAGE')
+    if stage_file:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('fx_stage', stage_file)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        stage = mod.stage
+    asyncio.run(capture(url, out, w, vh, stage=stage))
+
+
+if __name__ == '__main__':
+    main()

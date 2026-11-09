@@ -8,6 +8,8 @@
   const warnings = [];
   const jobs = [];
   let idc = 0;
+  // W2F: remember the source of every node so colours can be re-read after a theme switch (window.__w2fColors)
+  const REFS = window.__w2fRefs = new Map();
 
   const px = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
   const r2 = n => Math.round(n * 100) / 100;
@@ -332,6 +334,7 @@
       border: bordersOf(cs).map(r2),
       margin: [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px).map(r2),
       textAlign: cs.textAlign,
+      radius: cs.borderTopLeftRadius,
       stacking: (cs.opacity !== '1' || cs.transform !== 'none' || cs.filter !== 'none' || cs.isolation === 'isolate' || cs.mixBlendMode !== 'normal' || (cs.backdropFilter && cs.backdropFilter !== 'none')),
     };
   }
@@ -401,6 +404,7 @@
       rect: { x: r2(U.left), y: r2(U.top), w: r2(U.right - U.left), h: r2(U.bottom - U.top) },
       css: { position: 'static', display: 'inline' },
     };
+    REFS.set(node.id, { el, k: 'text' });
     const ta = bcs.textAlign;
     let align = (ta === 'center' || ta === '-webkit-center') ? 'C' : (ta === 'right' || ta === 'end' || ta === '-webkit-right') ? 'R' : ta === 'justify' ? 'J' : 'L';
     // flex container centering of anonymous text
@@ -566,6 +570,7 @@
       if (r.width < 0.05 || r.height < 0.05) return null;
       const R = absRect(r);
       const node = { kind: 'frame', id: ++idc, name: (ownerNode.name || 'el') + which, x: R.x, y: R.y, w: R.w, h: R.h, children: [], pseudo: which };
+      REFS.set(node.id, { el, k: 'pseudo', which });
       if (+ps.opacity < 1) node.opacity = +ps.opacity;
       const scs = getComputedStyle(span);
       const msvg = maskSvg(scs, R.w, R.h);
@@ -592,7 +597,7 @@
     const fs = px(cs.fontSize);
     const LH = cs.lineHeight === 'normal' ? Math.round(fs * 1.4) : px(cs.lineHeight);
     const area = el.tagName.toLowerCase() === 'textarea';
-    return {
+    const phNode = {
       kind: 'text', id: ++idc, text, single: !area, align: 'L',
       font: { families: splitTop(cs.fontFamily).map(f => f.replace(/^["']|["']$/g, '')), weight: +cs.fontWeight || 400, italic: false, size: fs },
       lh: r2(LH), ls: cs.letterSpacing === 'normal' ? 0 : px(cs.letterSpacing), color, effects: [], lines: 1,
@@ -601,6 +606,8 @@
       rect: { x: r2(cb.x0), y: r2(area ? cb.y0 : cb.y0 + (cb.y1 - cb.y0 - LH) / 2), w: r2(cb.x1 - cb.x0), h: r2(LH) },
       css: { position: 'static', display: 'inline' }, name: val ? '输入内容' : '占位文字',
     };
+    REFS.set(phNode.id, { el, k: 'ph' });
+    return phNode;
   }
 
   function pseudoLayer(el, which, ownerNode) {
@@ -639,6 +646,7 @@
     }
     if (w <= 0.05 || h <= 0.05) return null;
     const node = { kind: 'frame', id: ++idc, name: (ownerNode.name || 'el') + which, x: r2(x), y: r2(y), w: r2(w), h: r2(h), children: [], pseudo: which };
+    REFS.set(node.id, { el, k: 'pseudo', which });
     node.opacity = +ps.opacity;
     const msvg = maskSvg(ps, w, h);
     if (msvg) { node.kind = 'svg'; node.svg = msvg; node.css = { position: 'absolute', zIndex: ps.zIndex, display: 'block' }; return node; }
@@ -791,6 +799,10 @@
     else { node.fills = []; node.effects = []; node.radius = [0, 0, 0, 0]; node.clip = (cs.overflowX !== 'visible' || cs.overflowY !== 'visible'); }
     const iconName = el.getAttribute && (el.getAttribute('data-icon') || el.getAttribute('data-a2d-icon') || el.getAttribute('data-lucide'));
     if (iconName) node.icon = iconName;
+    // W2F markers (docs/W2F组件开发规范.md §6)
+    if (el.hasAttribute('data-w2f')) node.w2f = { c: el.getAttribute('data-w2f'), v: el.getAttribute('data-w2f-v') || '' };
+    for (const [a, k] of [['data-w2f-slot', 'w2fSlot'], ['data-w2f-icon', 'w2fIcon'], ['data-w2f-specimen', 'w2fSpec']]) { const v = el.getAttribute(a); if (v) node[k] = v; }
+    REFS.set(node.id, { el, k: 'el' });
 
     const finish = () => { if (restoreT) restoreT(); parent.children.push(node); };
 
@@ -855,6 +867,27 @@
     walkChildren(el, node, ctx);
     finish();
   }
+
+  // W2F: current colours of every node, by node id (called once per theme after extraction)
+  window.__w2fColors = () => {
+    const out = {};
+    const pick = cs => {
+      let bd = null, bw = 0;
+      for (const s of ['Top', 'Right', 'Bottom', 'Left']) {
+        const w = parseFloat(cs['border' + s + 'Width']) || 0;
+        if (w > bw && cs['border' + s + 'Style'] !== 'none' && cs['border' + s + 'Style'] !== 'hidden') { bw = w; bd = cs['border' + s + 'Color']; }
+      }
+      return { bg: cs.backgroundColor, bd, fg: cs.color, sh: cs.boxShadow };
+    };
+    for (const [id, r] of REFS) {
+      if (!r.el.isConnected) continue;
+      if (r.k === 'el') out[id] = pick(getComputedStyle(r.el));
+      else if (r.k === 'pseudo') out[id] = pick(getComputedStyle(r.el, r.which));
+      else if (r.k === 'text') { const cs = getComputedStyle(r.el); const f = cs.webkitTextFillColor; out[id] = { fg: f && f !== 'rgba(0, 0, 0, 0)' ? f : cs.color }; }
+      else if (r.k === 'ph') out[id] = { fg: (r.el.value ? getComputedStyle(r.el) : getComputedStyle(r.el, '::placeholder')).color };
+    }
+    return out;
+  };
 
   // root
   const htmlCS = getComputedStyle(DOC), bodyCS = getComputedStyle(document.body);

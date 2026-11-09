@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web2figma.local/w2f-manifest.schema.json",
+  "title": "W2F 组件清单",
+  "description": "vibe coding 项目根目录 w2f/manifest.json 的格式。字段含义见 docs/W2F组件开发规范.md 第 14 节。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["w2f", "version", "project", "viewports", "themes", "fonts", "icons", "tokens", "library", "components", "pages"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "w2f": { "const": 1, "description": "规范版本" },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "组件库版本，语义化版本号"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "stack"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]*$", "description": "项目英文名" },
+        "stack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["framework", "styling", "uiLibrary", "icons"],
+          "properties": {
+            "framework": { "type": "string", "minLength": 1 },
+            "styling": { "type": "string", "minLength": 1 },
+            "uiLibrary": { "type": "string", "minLength": 1 },
+            "icons": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "viewports": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["width", "height"],
+        "properties": {
+          "width": { "type": "integer", "minimum": 240, "maximum": 3840 },
+          "height": { "type": "integer", "minimum": 240, "maximum": 4320 },
+          "mobile": { "type": "boolean" }
+        }
+      }
+    },
+    "themes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "dark"],
+      "properties": {
+        "default": { "const": "light" },
+        "dark": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["method", "selector", "value"],
+              "properties": { "method": { "const": "class" }, "selector": { "type": "string" }, "value": { "type": "string", "minLength": 1 } }
+            },
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["method", "selector", "name", "value"],
+              "properties": { "method": { "const": "attribute" }, "selector": { "type": "string" }, "name": { "type": "string", "minLength": 1 }, "value": { "type": "string" } }
+            },
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["method"],
+              "properties": { "method": { "const": "media" } }
+            }
+          ]
+        }
+      }
+    },
+    "fonts": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["library"],
+      "properties": { "library": { "type": "string", "minLength": 1 } }
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color"],
+      "properties": {
+        "color": { "$ref": "#/$defs/tokenGroup" },
+        "radius": { "$ref": "#/$defs/tokenGroup" },
+        "spacing": { "$ref": "#/$defs/tokenGroup" },
+        "shadow": { "$ref": "#/$defs/tokenGroup" },
+        "typography": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/tokenName" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fontFamily", "fontSize", "fontWeight", "lineHeight"],
+            "properties": {
+              "fontFamily": { "$ref": "#/$defs/cssVar" },
+              "fontSize": { "$ref": "#/$defs/cssVar" },
+              "fontWeight": { "$ref": "#/$defs/cssVar" },
+              "lineHeight": { "$ref": "#/$defs/cssVar" },
+              "letterSpacing": { "$ref": "#/$defs/cssVar" },
+              "description": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "library": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": { "path": { "type": "string", "pattern": "^/" } }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/component" }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "path", "viewports"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "页面实际名称，作为 Figma 画板名" },
+          "path": { "type": "string", "pattern": "^/" },
+          "viewports": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+          "themes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["light", "dark"] } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "cssVar": { "type": "string", "pattern": "^--[A-Za-z0-9_-]+$" },
+    "tokenName": { "pattern": "^[a-z0-9]+([/-][a-z0-9]+)*$" },
+    "tokenGroup": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/tokenName" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["css"],
+        "properties": {
+          "css": { "$ref": "#/$defs/cssVar" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "axisValue": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "group"],
+      "dependentRequired": { "axes": ["specimens"] },
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "组件名，与代码一致（PascalCase）" },
+        "kind": { "enum": ["component", "container"] },
+        "group": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "axes": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+          "additionalProperties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/axisValue" } }
+        },
+        "pseudo": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["hover", "focus", "focus-visible", "focus-within", "active"] }
+        },
+        "specimens": {
+          "oneOf": [
+            { "const": "all" },
+            { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": { "$ref": "#/$defs/axisValue" } } }
+          ]
+        },
+        "slots": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type"],
+            "properties": {
+              "type": { "enum": ["text", "image", "icon", "instance"] },
+              "default": { "type": "string" },
+              "optional": { "type": "boolean" },
+              "component": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
+            },
+            "if": { "properties": { "type": { "const": "instance" } } },
+            "then": { "required": ["component"] }
+          }
+        },
+        "uses": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" } },
+        "deprecated": { "type": "boolean" }
+      }
+    }
+  }
+}
