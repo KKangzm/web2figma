@@ -1,4 +1,4 @@
-# Web2Figma · Figma 本机中转
+# Web2Figma 项目介绍
 
 这个工具有三个用处：
 
