@@ -12,7 +12,7 @@ const SCENE = byName('AI 3D场景 · 1920 · 浅色');
 if (!RES || !HOME || !AUTHOR || !GEN || !ROLE || !SCENE) throw new Error('missing source frames');
 
 const old = byName('资产中心 · 1920 · 浅色');
-if (old) old.remove();
+if (old) throw new Error('已有同名资产中心，已停止以保留原画板');
 
 async function setText(t, s) {
   const fonts = t.characters.length ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName];
