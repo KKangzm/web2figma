@@ -1,13 +1,13 @@
 # W2F 组件开发规范
 
 > 给负责开发这个项目界面的 AI。
-> 这个项目会用 Web2Figma 把网页的组件库和页面导入 Figma：组件库生成 Figma 组件，页面用这些组件的实例还原。导入工具只能识别符合本规范的代码。
+> 这个项目会用 web2figma 把网页的组件库和页面导入 Figma：组件库生成 Figma 组件，页面用这些组件的实例还原。导入工具只能识别符合本规范的代码。
 > 规范中的“必须”是硬性要求，“建议”可以按项目情况取舍。
 
 ## 1. 开工前
 
 1. **识别技术栈。** 读 `package.json`、`tailwind.config.*`、`components.json`、`vite.config.*` / `next.config.*` 和全局 CSS，确定框架、样式方案、UI 库和图标库，写进清单的 `project.stack`。第 7 节的示例按技术栈选用；没有对应示例时按第 6 节自己实现，生成的 DOM 属性必须一样。
-2. **建立组件清单。** 在项目根目录新建 `w2f/` 文件夹，把 Web2Figma 提供的 `w2f-manifest.template.json` 复制为 `w2f/manifest.json`，填写项目信息。字段说明见第 14 节。
+2. **建立组件清单。** 在项目根目录新建 `w2f/` 文件夹，把 web2figma 提供的 `w2f-manifest.template.json` 复制为 `w2f/manifest.json`，填写项目信息。字段说明见第 14 节。
 3. **先建设计变量和组件库，再写页面。**
 
 ## 2. 总规则
@@ -251,16 +251,16 @@ const w2fV = computed(() => `variant=${props.variant},size=${props.size},state=$
 
 ## 13. 交付前自检
 
-能拿到 Web2Figma 工具包时，先运行检查工具，它会自动检查下面大部分项目：
+能拿到 web2figma 工具包时，先运行检查工具，它会自动检查下面大部分项目：
 
 ```powershell
-# 在 Web2Figma 文件夹里执行；<项目目录> 是这个项目的根目录，--url 是开发服务器地址
+# 在 web2figma 文件夹里执行；<项目目录> 是这个项目的根目录，--url 是开发服务器地址
 python tools\w2f_check.py <项目目录> --url http://localhost:5173
 ```
 
 有错误时退出码为 1，按提示修改后重新运行，直到没有错误。警告也要逐条看，确认是有意为之。
 
-清单可以加一行 `"$schema"` 指向 Web2Figma 的 `docs/w2f-manifest.schema.json`，编辑器会直接提示格式错误。
+清单可以加一行 `"$schema"` 指向 web2figma 的 `docs/w2f-manifest.schema.json`，编辑器会直接提示格式错误。
 
 - [ ] `w2f/manifest.json` 是合法 JSON，字段符合第 14 节。
 - [ ] `project.stack` 和实际技术栈一致。

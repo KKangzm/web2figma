@@ -40,7 +40,7 @@ return { frames, file: figma.root.name, page: figma.currentPage.name };
 def export_frames(project, timeout=900):
     st = relay_client.status(ROOT)
     if not st.get('connected'):
-        raise SystemExit('Figma 插件不在线（%s）：先双击 start-relay.cmd，再在 Figma 里运行 Web2Figma 插件' % st.get('reason', ''))
+        raise SystemExit('Figma 插件不在线（%s）：先双击 start-relay.cmd，再在 Figma 里运行 web2figma 插件' % st.get('reason', ''))
     jid = relay_client.submit(ROOT, {'type': 'script', 'title': 'W2F 验证：导出页面画板', 'code': EXPORT_JS % json.dumps(project)})
     print('已请 Figma 导出画板（任务 %s）…' % jid, flush=True)
     res = relay_client.wait(ROOT, jid, timeout=timeout)

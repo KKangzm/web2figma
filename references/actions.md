@@ -1,4 +1,4 @@
-# Web2Figma 直接调用
+# web2figma 直接调用
 
 在包根目录运行。先用 python tools/relay_client.py status . 获取 file、pageId，确认只有目标插件在线。以下每行是一个独立请求，替换示例参数后将其中一行存为 request.json，执行以下命令。
 

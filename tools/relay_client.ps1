@@ -6,7 +6,7 @@
   [string]$Relay = '',
   [int]$Timeout = 300
 )
-# Web2Figma Figma 本机中转 · 任务客户端（Windows PowerShell 5.1 / 7 均可，无需 Python）
+# web2figma Figma 本机中转 · 任务客户端（Windows PowerShell 5.1 / 7 均可，无需 Python）
 #   status                       检查 Figma 插件是否在线
 #   import <页面文件.json>        生成页面画板（可加 -Target 节点ID -Title 说明）
 #   script <脚本.js>             在 Figma 插件里执行脚本，figma 可直接使用，return 的值写回结果

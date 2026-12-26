@@ -1,6 +1,6 @@
 ﻿param([int]$Port = 38765)
 $ErrorActionPreference = 'Stop'
-# Web2Figma · Figma 本机中转：在本机 127.0.0.1 上提供任务队列，供 Figma 里的「本机中转」插件领取并执行。
+# web2figma · Figma 本机中转：在本机 127.0.0.1 上提供任务队列，供 Figma 里的「本机中转」插件领取并执行。
 # 任务文件放在本脚本同级的 queue 文件夹，结果写回 results 文件夹，插件心跳写入 status.json。
 $relayCode = @'
 using System;
@@ -181,9 +181,9 @@ $server = New-Object W2fRelay.Server($PSScriptRoot)
 try { $server.Start($Port) }
 catch { Write-Host "端口 $Port 已被占用，可能中转已经在运行。" -ForegroundColor Yellow; exit 1 }
 Write-Host ''
-Write-Host 'Web2Figma · 本机中转已启动' -ForegroundColor Green
+Write-Host 'web2figma · 本机中转已启动' -ForegroundColor Green
 Write-Host "地址：http://localhost:$Port"
-Write-Host '在 Figma 里运行「Web2Figma」插件并保持它打开。'
+Write-Host '在 Figma 里运行「web2figma」插件并保持它打开。'
 Write-Host '请保留这个窗口；关闭窗口或按 Ctrl+C 即可停止。'
 Write-Host ''
 try {

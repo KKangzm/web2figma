@@ -11,13 +11,13 @@ from PIL import Image
 MATERIALS = os.environ.get('W2F_MATERIALS') or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'materials')
 ROLE_SOURCES = [
-    'output/clean-release/artbible-20260925-181442/Web2Figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/char.png',
-    'output/clean-release/artbible-font-check-20261012-220111-085609/Web2Figma_ArtBible/live-site/mobile/assets/mascot-robot.webp',
+    'output/clean-release/artbible-20260925-181442/web2figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/char.png',
+    'output/clean-release/artbible-font-check-20261012-220111-085609/web2figma_ArtBible/live-site/mobile/assets/mascot-robot.webp',
     'output/example-image-refinement/generated/character-star-moon-mage.png',
     'output/example-image-refinement/generated/character-dawn-swordsman.png',
     'output/example-image-refinement/generated/character-forest-guardian.png',
     'output/example-image-refinement/generated/character-sky-mecha.png',
-    'output/clean-release/artbible-20260925-181442/Web2Figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/avatar.png',
+    'output/clean-release/artbible-20260925-181442/web2figma_ArtBible/live-site/v2/asset-studio/assets/img/lib/avatar.png',
 ]
 
 

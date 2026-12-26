@@ -1,4 +1,4 @@
-# Web2Figma 项目介绍
+# web2figma 项目介绍
 
 这个工具有三个用处：
 
@@ -16,8 +16,8 @@
 
 ## 二、解压
 
-1. 如果压缩包是从微信、邮件或网盘下载的，先在 `Web2Figma_v1.1.zip` 上右键 →「属性」。如果下方有「解除锁定」，勾选后点「确定」，再进行下一步。
-2. 右键压缩包 →「全部解压缩」，解压到一个固定位置，比如 `D:\Web2Figma`。不要直接在压缩包里双击打开文件。
+1. 如果压缩包是从微信、邮件或网盘下载的，先在 `web2figma_v1.1.zip` 上右键 →「属性」。如果下方有「解除锁定」，勾选后点「确定」，再进行下一步。
+2. 右键压缩包 →「全部解压缩」，解压到一个固定位置，比如 `D:\web2figma`。不要直接在压缩包里双击打开文件。
 3. 解压后文件夹里应该有：
 
 | 名称 | 用途 |
@@ -42,13 +42,13 @@
 
    也可以在画布空白处点右键，找到同样的菜单；或者按 `Ctrl + K` 打开搜索框，输入 `Import plugin from manifest`。
 3. 在弹出的文件选择窗口里，进入解压后的文件夹，打开 `figma-plugin`，选中 `manifest.json`，点「打开」。
-4. 右下角会提示插件已添加。再打开 Plugins → Development，列表里会出现「Web2Figma」。
+4. 右下角会提示插件已添加。再打开 Plugins → Development，列表里会出现「web2figma」。
 
 **菜单里没有 Development / 开发：** 多半是用了网页版，换成桌面版就行。如果桌面版也没有，可能是公司 Figma 管理员关闭了开发插件，需要找管理员开通。
 
 ## 四、运行插件
 
-在目标文件里依次点 Plugins → Development → 「Web2Figma」，会弹出一个小窗口：
+在目标文件里依次点 Plugins → Development → 「web2figma」，会弹出一个小窗口：
 
 - **绿点「已连接，等待任务」**：本机中转已经在运行，AI 助手发来的任务会自动执行。
 - **灰点「未连接本机中转」**：还没启动中转。这时不影响第五节的「导入页面文件」。
@@ -69,7 +69,7 @@
 
 ## 六、配合 AI 助手自动写入
 
-1. 双击 `start-relay.cmd`。出现「Web2Figma · 本机中转已启动」的黑色窗口后，保持它打开。如果 Windows 提示「已保护你的电脑」，点「更多信息」→「仍要运行」。
+1. 双击 `start-relay.cmd`。出现「web2figma · 本机中转已启动」的黑色窗口后，保持它打开。如果 Windows 提示「已保护你的电脑」，点「更多信息」→「仍要运行」。
 2. 在 Figma 里运行插件，确认小窗口亮绿点。
 3. 让 AI 助手打开这个文件夹，并告诉它：「Figma 中转已就绪，请先读 AI_GUIDE.md」。
 
@@ -80,8 +80,8 @@
 ## 七、更新与重新安装
 
 - **更新插件：** 用新版本的文件覆盖同一文件夹里的旧文件，在 Figma 里关掉插件小窗口、重新运行插件即可，不需要重新导入。插件代码在运行时就已加载，不重新运行不会用上新版本。
-- **从旧版本升级（插件 id 变更）：** 本版插件 id 已改为 `w2f-local-relay`，Figma 会把它当成一个新插件。先进入 Plugins → Development → Manage plugins in development（管理开发中的插件），删掉旧的「Web2Figma」，再按第三节重新导入一次。
-- **文件夹移动或改名后：** 进入 Plugins → Development → Manage plugins in development（管理开发中的插件），删除旧的「Web2Figma」，再按第三节重新导入。
+- **从旧版本升级（插件 id 变更）：** 本版插件 id 已改为 `w2f-local-relay`，Figma 会把它当成一个新插件。先进入 Plugins → Development → Manage plugins in development（管理开发中的插件），删掉旧的「web2figma」，再按第三节重新导入一次。
+- **文件夹移动或改名后：** 进入 Plugins → Development → Manage plugins in development（管理开发中的插件），删除旧的「web2figma」，再按第三节重新导入。
 
 ## 八、vibe coding 项目：组件库同步到 Figma（W2F）
 
@@ -113,7 +113,7 @@
 
 ### 使用步骤
 
-在 Web2Figma 文件夹里执行，`<项目目录>` 是 vibe coding 项目的根目录：
+在 web2figma 文件夹里执行，`<项目目录>` 是 vibe coding 项目的根目录：
 
 ```powershell
 # 1. 检查网页是否符合约定，有错误先让写代码的 AI 改

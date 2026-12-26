@@ -1,4 +1,4 @@
-"""Use the existing local Web2Figma queue, or compile a job for offline testing."""
+"""Use the existing local web2figma queue, or compile a job for offline testing."""
 import argparse
 import base64
 import json

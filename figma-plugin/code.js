@@ -1345,8 +1345,8 @@ async function w2fBuild(P) {
 
 
 
-// ---- Web2Figma：领取本机任务并在当前文件中执行 ----
-figma.showUI(__html__, { width: 340, height: 250, title: 'Web2Figma' });
+// ---- web2figma：领取本机任务并在当前文件中执行 ----
+figma.showUI(__html__, { width: 340, height: 250, title: 'web2figma' });
 
 function sendInfo() {
   figma.ui.postMessage({ type: 'info', info: { file: figma.root.name, page: figma.currentPage.name, pageId: figma.currentPage.id } });

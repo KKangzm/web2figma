@@ -1,6 +1,6 @@
 # 给 AI 助手（Claude / Codex / WorkBuddy 等）：通过本机中转操作 Figma
 
-本文件夹（Web2Figma）是一个本地任务队列。用户在 Windows 上运行 `start-relay.cmd`（PowerShell 服务，127.0.0.1:38765），并在 Figma 桌面版里打开「Web2Figma」插件。插件每秒向服务领取一次任务，在当前打开的 Figma 文件里执行，再把结果写回本文件夹。
+本文件夹（web2figma）是一个本地任务队列。用户在 Windows 上运行 `start-relay.cmd`（PowerShell 服务，127.0.0.1:38765），并在 Figma 桌面版里打开「web2figma」插件。插件每秒向服务领取一次任务，在当前打开的 Figma 文件里执行，再把结果写回本文件夹。
 
 你不需要访问网络，也不需要 Figma 账号，只要能读写本文件夹、能执行 PowerShell 就够了。如果有 Python，也可以用 `tools/relay_client.py`，功能相同，但参数顺序不同，见文件开头的 usage。Codex 等带沙箱的工具，请把本文件夹设为工作目录，确保能写入 `queue` 文件夹。
 
@@ -153,7 +153,7 @@ python tools\w2f.py site verify  --name <英文名>             # 导入后和�
 **几个要点：**
 
 - **不要反复采集：** 网站只在 `analyze` 时访问一次，有防爬限制的网站反复采集可能被拦截。需要重新分析就用 `--reuse`，已确认的名称会保留。
-- **预操作脚本：** `--stage` 指定一个含 `async def stage(pg)` 的脚本，在采集前操作网页，比如滚动触发懒加载、把图标字体转成图片。这种脚本是针对具体网站写的，放在 Web2Figma 文件夹外。
+- **预操作脚本：** `--stage` 指定一个含 `async def stage(pg)` 的脚本，在采集前操作网页，比如滚动触发懒加载、把图标字体转成图片。这种脚本是针对具体网站写的，放在 web2figma 文件夹外。
 - **提炼规则：**
   - 结构相同、出现 `--min-count` 次以上的元素是候选；
   - 一层包一层的只留有视觉样式的一层；
